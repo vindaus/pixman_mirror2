@@ -24,11 +24,238 @@
 #include <pixman-config.h>
 #endif
 
+#include "pixman-combine32.h"
 #include "pixman-private.h"
 #include "pixman-inlines.h"
 #include <altivec.h>
 #include <stdlib.h>
 #include <string.h>
+
+static force_inline vector unsigned char
+vsx_splat_alpha (vector unsigned char pix)
+{
+    const vector unsigned char sel = (vector unsigned char){
+#ifdef WORDS_BIGENDIAN
+	0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x04, 0x04,
+	0x08, 0x08, 0x08, 0x08, 0x0C, 0x0C, 0x0C, 0x0C,
+#else
+	0x03, 0x03, 0x03, 0x03, 0x07, 0x07, 0x07, 0x07,
+	0x0B, 0x0B, 0x0B, 0x0B, 0x0F, 0x0F, 0x0F, 0x0F,
+#endif
+    };
+
+    return vec_perm (pix, pix, sel);
+}
+
+static force_inline vector unsigned char
+vsx_pix_multiply (vector unsigned char a, vector unsigned char b)
+{
+    const vector unsigned char sel = (vector unsigned char){
+#ifdef WORDS_BIGENDIAN
+	0x00, 0x10, 0x02, 0x12, 0x04, 0x14, 0x06, 0x16,
+	0x08, 0x18, 0x0a, 0x1a, 0x0c, 0x1c, 0x0e, 0x1e,
+#else
+	0x01, 0x11, 0x03, 0x13, 0x05, 0x15, 0x07, 0x17,
+	0x09, 0x19, 0x0b, 0x1b, 0x0d, 0x1d, 0x0f, 0x1f,
+#endif
+    };
+    const vector unsigned short c128 = vec_splats ((unsigned short)128);
+    vector unsigned short e = vec_mule (a, b);
+    vector unsigned short o = vec_mulo (a, b);
+
+    e = vec_adds (e, c128);
+    o = vec_adds (o, c128);
+
+    e = vec_adds (e, vec_sr (e, vec_splat_u16 (8)));
+    o = vec_adds (o, vec_sr (o, vec_splat_u16 (8)));
+
+    return (vector unsigned char)vec_perm (e, o, sel);
+}
+
+/* dest*~srca + src */
+static force_inline vector unsigned char
+vsx_over (vector unsigned char src,
+	  vector unsigned char srca,
+	  vector unsigned char dest)
+{
+    return vec_adds (src, vsx_pix_multiply (dest, vec_nor (srca, srca)));
+}
+
+static force_inline uint32_t
+vsx_combine_over_u_pixel (uint32_t src, uint32_t dst)
+{
+    uint32_t a = ALPHA_8 (src);
+
+    if (a == 0xff)
+    {
+	return src;
+    }
+    else if (src)
+    {
+	UN8x4_MUL_UN8_ADD_UN8x4 (dst, (~a & MASK), src);
+    }
+
+    return dst;
+}
+
+static void
+vsx_combine_over_u_no_mask (uint32_t       *dest,
+			    const uint32_t *src,
+			    int             width)
+{
+    while (width >= 4)
+    {
+	vector unsigned char vs = vec_xl (0, (const unsigned char *)src);
+	vector unsigned char vd = vec_xl (0, (unsigned char *)dest);
+
+	vec_xst (vsx_over (vs, vsx_splat_alpha (vs), vd),
+		 0, (unsigned char *)dest);
+
+	src += 4;
+	dest += 4;
+	width -= 4;
+    }
+
+    while (width--)
+    {
+	*dest = vsx_combine_over_u_pixel (*src, *dest);
+	src++;
+	dest++;
+    }
+}
+
+static void
+vsx_combine_over_u_mask (uint32_t       *dest,
+			 const uint32_t *src,
+			 const uint32_t *mask,
+			 int             width)
+{
+    while (width >= 4)
+    {
+	vector unsigned char vm = vec_xl (0, (const unsigned char *)mask);
+	vector unsigned char vs = vec_xl (0, (const unsigned char *)src);
+	vector unsigned char vd = vec_xl (0, (unsigned char *)dest);
+
+	vs = vsx_pix_multiply (vs, vsx_splat_alpha (vm));
+
+	vec_xst (vsx_over (vs, vsx_splat_alpha (vs), vd),
+		 0, (unsigned char *)dest);
+
+	mask += 4;
+	src += 4;
+	dest += 4;
+	width -= 4;
+    }
+
+    while (width--)
+    {
+	uint32_t m = ALPHA_8 (*mask);
+	uint32_t s = *src;
+
+	UN8x4_MUL_UN8 (s, m);
+	*dest = vsx_combine_over_u_pixel (s, *dest);
+
+	mask++;
+	src++;
+	dest++;
+    }
+}
+
+static void
+vsx_combine_over_u (pixman_implementation_t *imp,
+		    pixman_op_t              op,
+		    uint32_t                *dest,
+		    const uint32_t          *src,
+		    const uint32_t          *mask,
+		    int                      width)
+{
+    if (mask)
+	vsx_combine_over_u_mask (dest, src, mask, width);
+    else
+	vsx_combine_over_u_no_mask (dest, src, width);
+}
+
+static void
+vsx_combine_add_u_no_mask (uint32_t       *dest,
+			   const uint32_t *src,
+			   int             width)
+{
+    while (width >= 4)
+    {
+	vector unsigned char vs = vec_xl (0, (const unsigned char *)src);
+	vector unsigned char vd = vec_xl (0, (unsigned char *)dest);
+
+	vec_xst (vec_adds (vs, vd), 0, (unsigned char *)dest);
+
+	src += 4;
+	dest += 4;
+	width -= 4;
+    }
+
+    while (width--)
+    {
+	uint32_t s = *src;
+	uint32_t d = *dest;
+
+	UN8x4_ADD_UN8x4 (d, s);
+	*dest = d;
+
+	src++;
+	dest++;
+    }
+}
+
+static void
+vsx_combine_add_u_mask (uint32_t       *dest,
+			const uint32_t *src,
+			const uint32_t *mask,
+			int             width)
+{
+    while (width >= 4)
+    {
+	vector unsigned char vm = vec_xl (0, (const unsigned char *)mask);
+	vector unsigned char vs = vec_xl (0, (const unsigned char *)src);
+	vector unsigned char vd = vec_xl (0, (unsigned char *)dest);
+
+	vs = vsx_pix_multiply (vs, vsx_splat_alpha (vm));
+
+	vec_xst (vec_adds (vs, vd), 0, (unsigned char *)dest);
+
+	mask += 4;
+	src += 4;
+	dest += 4;
+	width -= 4;
+    }
+
+    while (width--)
+    {
+	uint32_t m = ALPHA_8 (*mask);
+	uint32_t s = *src;
+	uint32_t d = *dest;
+
+	UN8x4_MUL_UN8 (s, m);
+	UN8x4_ADD_UN8x4 (d, s);
+	*dest = d;
+
+	mask++;
+	src++;
+	dest++;
+    }
+}
+
+static void
+vsx_combine_add_u (pixman_implementation_t *imp,
+		   pixman_op_t              op,
+		   uint32_t                *dest,
+		   const uint32_t          *src,
+		   const uint32_t          *mask,
+		   int                      width)
+{
+    if (mask)
+	vsx_combine_add_u_mask (dest, src, mask, width);
+    else
+	vsx_combine_add_u_no_mask (dest, src, width);
+}
 
 typedef struct
 {
@@ -324,6 +551,9 @@ _pixman_implementation_create_vsx (pixman_implementation_t *fallback)
 {
     pixman_implementation_t *imp =
 	_pixman_implementation_create (fallback, vsx_fast_paths);
+
+    imp->combine_32[PIXMAN_OP_OVER] = vsx_combine_over_u;
+    imp->combine_32[PIXMAN_OP_ADD]  = vsx_combine_add_u;
 
     imp->iter_info = vsx_iters;
 
