@@ -257,6 +257,28 @@ vsx_combine_add_u (pixman_implementation_t *imp,
 	vsx_combine_add_u_no_mask (dest, src, width);
 }
 
+static void
+vsx_composite_over_8888_8888 (pixman_implementation_t *imp,
+			      pixman_composite_info_t *info)
+{
+    PIXMAN_COMPOSITE_ARGS (info);
+    uint32_t *dst_line, *src_line;
+    int       dst_stride, src_stride;
+
+    PIXMAN_IMAGE_GET_LINE (
+	dest_image, dest_x, dest_y, uint32_t, dst_stride, dst_line, 1);
+    PIXMAN_IMAGE_GET_LINE (
+	src_image, src_x, src_y, uint32_t, src_stride, src_line, 1);
+
+    while (height--)
+    {
+	vsx_combine_over_u_no_mask (dst_line, src_line, width);
+
+	dst_line += dst_stride;
+	src_line += src_stride;
+    }
+}
+
 typedef struct
 {
     int       y;
@@ -543,6 +565,11 @@ static const pixman_iter_info_t vsx_iters[] =
 
 static const pixman_fast_path_t vsx_fast_paths[] =
 {
+    PIXMAN_STD_FAST_PATH (OVER, a8r8g8b8, null, a8r8g8b8, vsx_composite_over_8888_8888),
+    PIXMAN_STD_FAST_PATH (OVER, a8r8g8b8, null, x8r8g8b8, vsx_composite_over_8888_8888),
+    PIXMAN_STD_FAST_PATH (OVER, a8b8g8r8, null, a8b8g8r8, vsx_composite_over_8888_8888),
+    PIXMAN_STD_FAST_PATH (OVER, a8b8g8r8, null, x8b8g8r8, vsx_composite_over_8888_8888),
+
     { PIXMAN_OP_NONE },
 };
 
