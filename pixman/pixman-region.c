@@ -2709,25 +2709,13 @@ PREFIX (_selfcheck) (const region_type_t *reg)
     }
 }
 
-PIXMAN_EXPORT pixman_bool_t
-PREFIX (_init_rects) (region_type_t *region,
+static pixman_bool_t
+PREFIX (_init_rects_count) (region_type_t *region,
                       const box_type_t *boxes, int count)
 {
     box_type_t *rects;
     int displacement;
     int i;
-
-    /* if it's 1, then we just want to set the extents, so call
-     * the existing method. */
-    if (count == 1)
-    {
-        PREFIX (_init_rect) (region,
-                             boxes[0].x1,
-                             boxes[0].y1,
-                             boxes[0].x2 - boxes[0].x1,
-                             boxes[0].y2 - boxes[0].y1);
-        return TRUE;
-    }
 
     PREFIX (_init) (region);
 
@@ -2790,6 +2778,44 @@ PREFIX (_init_rects) (region_type_t *region,
     region->extents.x1 = region->extents.x2 = 0;
 
     return validate (region);
+}
+
+PIXMAN_EXPORT pixman_bool_t
+PREFIX (_init_rects) (region_type_t *region,
+                      const box_type_t *boxes, int count)
+{
+    /* if it's 1, then we just want to set the extents, so call
+     * the existing method. */
+    if (count == 1)
+    {
+        PREFIX (_init_rect) (region,
+                             boxes[0].x1,
+                             boxes[0].y1,
+                             boxes[0].x2 - boxes[0].x1,
+                             boxes[0].y2 - boxes[0].y1);
+        return TRUE;
+    }
+
+    return PREFIX (_init_rects_count) (region, boxes, count);
+}
+
+PIXMAN_EXPORT pixman_bool_t
+PREFIX (_init_rectsf) (region_type_t *region,
+                       const box_type_t *boxes, int count)
+{
+    /* if it's 1, then we just want to set the extents, so call
+     * the existing method. */
+    if (count == 1)
+    {
+        PREFIX (_init_rectf) (region,
+                             boxes[0].x1,
+                             boxes[0].y1,
+                             boxes[0].x2 - boxes[0].x1,
+                             boxes[0].y2 - boxes[0].y1);
+        return TRUE;
+    }
+
+    return PREFIX (_init_rects_count) (region, boxes, count);
 }
 
 #define READ(_ptr) (*(_ptr))

@@ -807,7 +807,10 @@ PIXMAN_API
 pixman_bool_t           pixman_region64f_init_rects        (pixman_region64f_t *region,
 							    const pixman_box64f_t *boxes,
 							    int                 count);
-
+PIXMAN_API
+pixman_bool_t           pixman_region64f_init_rectsf       (pixman_region64f_t *region,
+							    const pixman_box64f_t *boxes,
+							    int                 count);
 PIXMAN_API
 void                    pixman_region64f_init_with_extents (pixman_region64f_t    *region,
 							    const pixman_box64f_t *extents);
