@@ -58,6 +58,8 @@ simds = [
   ['mips-dspr2', have_mips_dspr2, mips_dspr2_flags,
    ['pixman-mips-dspr2-asm.S', 'pixman-mips-memcpy-asm.S']],
    ['rvv', have_rvv, rvv_flags, []],
+  ['lsx', have_lsx, lsx_flags, []],
+  ['lasx', have_lasx, lasx_flags, []],
 ]
 
 foreach simd : simds
@@ -90,6 +92,7 @@ pixman_files = files(
   'pixman-image.c',
   'pixman-implementation.c',
   'pixman-linear-gradient.c',
+  'pixman-loongarch.c',
   'pixman-matrix.c',
   'pixman-mips.c',
   'pixman-noop.c',

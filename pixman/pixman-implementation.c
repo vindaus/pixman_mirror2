@@ -400,6 +400,7 @@ _pixman_choose_implementation (void)
     imp = _pixman_ppc_get_implementations (imp);
     imp = _pixman_mips_get_implementations (imp);
     imp = _pixman_riscv_get_implementations (imp);
+    imp = _pixman_loongarch_get_implementations (imp);
 
     imp = _pixman_implementation_create_noop (imp);
 

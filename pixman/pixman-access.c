@@ -1784,9 +1784,14 @@ void
 _pixman_bits_image_setup_accessors (bits_image_t *image)
 {
     if (image->read_func || image->write_func)
-	_pixman_bits_image_setup_accessors_accessors (image);
+    {
+        _pixman_bits_image_setup_accessors_accessors (image);
+    }
     else
-	setup_accessors (image);
+    {
+        setup_accessors (image);
+        setup_loongarch_accessors(image);
+    }
 }
 
 #else
