@@ -182,12 +182,116 @@ pixman_have_vmx (void)
 #endif /* __APPLE__ */
 #endif /* USE_VMX */
 
+#ifdef USE_VSX
+
+/* Locally define the PPC AT_HWCAP2 feature flags to avoid a dependency
+ * on the kernel headers.
+ */
+#if defined (HAVE_GETAUXVAL) || defined (__linux__)
+#define PPC_FEATURE2_ARCH_2_07 0x80000000
+
+#ifndef AT_HWCAP2
+#define AT_HWCAP2 26
+#endif
+#endif
+
+#if defined (HAVE_ELF_AUX_INFO)
+
+#include <sys/auxv.h>
+#ifdef __FreeBSD__
+#include <machine/cpu.h>
+#endif
+
+static pixman_bool_t
+pixman_have_vsx (void)
+{
+    unsigned long cpufeatures = 0;
+    int error;
+
+    error = elf_aux_info (AT_HWCAP2, &cpufeatures, sizeof(cpufeatures));
+
+    if (error != 0)
+	return FALSE;
+
+    return !!(cpufeatures & PPC_FEATURE2_ARCH_2_07);
+}
+
+#elif defined (HAVE_GETAUXVAL)
+
+#include <sys/auxv.h>
+
+static pixman_bool_t
+pixman_have_vsx (void)
+{
+    unsigned long cpufeatures = getauxval (AT_HWCAP2);
+
+    return !!(cpufeatures & PPC_FEATURE2_ARCH_2_07);
+}
+
+#elif defined (__linux__)
+
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <linux/auxvec.h>
+
+static pixman_bool_t
+pixman_have_vsx (void)
+{
+    int have_vsx = FALSE;
+    int fd;
+    struct
+    {
+	unsigned long type;
+	unsigned long value;
+    } aux;
+
+    fd = open ("/proc/self/auxv", O_RDONLY);
+    if (fd >= 0)
+    {
+	while (read (fd, &aux, sizeof (aux)) == sizeof (aux))
+	{
+	    if (aux.type == AT_HWCAP2 && (aux.value & PPC_FEATURE2_ARCH_2_07))
+	    {
+		have_vsx = TRUE;
+		break;
+	    }
+	}
+
+	close (fd);
+    }
+
+    return have_vsx;
+}
+
+#else /* !HAVE_ELF_AUX_INFO && !HAVE_GETAUXVAL && !__linux__ */
+
+/* No machine running Mac OS X has ISA 2.07, and there is no reliable
+ * way to detect it elsewhere without the ELF auxiliary vector, so
+ * conservatively report it as unavailable.
+ */
+static pixman_bool_t
+pixman_have_vsx (void)
+{
+    return FALSE;
+}
+
+#endif
+#endif /* USE_VSX */
+
 pixman_implementation_t *
 _pixman_ppc_get_implementations (pixman_implementation_t *imp)
 {
 #ifdef USE_VMX
     if (!_pixman_disabled ("vmx") && pixman_have_vmx ())
 	imp = _pixman_implementation_create_vmx (imp);
+#endif
+
+#ifdef USE_VSX
+    if (!_pixman_disabled ("vsx") && pixman_have_vsx ())
+	imp = _pixman_implementation_create_vsx (imp);
 #endif
 
     return imp;

@@ -44,6 +44,11 @@ option(
   description : 'Use PPC VMX/Altivec intrinsic optimized paths',
 )
 option(
+  'vsx',
+  type : 'feature',
+  description : 'Use PPC VSX/ISA 2.07 intrinsic optimized paths',
+)
+option(
   'arm-simd',
   type : 'feature',
   description : 'Use ARMv6 SIMD intrinsic optimized paths',

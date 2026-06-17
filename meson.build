@@ -284,6 +284,33 @@ elif use_vmx.enabled()
   error('vmx Support unavailable, but required')
 endif
 
+use_vsx = get_option('vsx')
+have_vsx = false
+vsx_flags = ['-mcpu=power8']
+if not use_vsx.disabled()
+  if host_machine.cpu_family().startswith('ppc')
+    if cc.compiles('''
+        #include <altivec.h>
+        int main () {
+            vector unsigned int a = vec_splats ((unsigned int) 2);
+            vector unsigned int b = vec_mergee (a, a);     /* ISA 2.07: vmrgew */
+            vector unsigned long long c = vec_mule (b, b); /* ISA 2.07: vmuleuw */
+            b = vec_xl (0, (const unsigned int *) &c);
+            return vec_extract (b, 0);
+        }''',
+        args : vsx_flags,
+        name : 'VSX/ISA 2.07 Intrinsic Support')
+      have_vsx = true
+    endif
+  endif
+endif
+
+if have_vsx
+  config.set10('USE_VSX', true)
+elif use_vsx.enabled()
+  error('vsx Support unavailable, but required')
+endif
+
 use_armv6_simd = get_option('arm-simd')
 have_armv6_simd = false
 if not use_armv6_simd.disabled()
