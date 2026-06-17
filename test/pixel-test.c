@@ -2848,7 +2848,8 @@ static pixman_bool_t
 verify (int test_no, const pixel_combination_t *combination, int size,
 	pixman_bool_t component_alpha)
 {
-    pixman_image_t *src, *mask, *dest;
+    pixman_image_t *src, *dest;
+    pixman_image_t *mask = NULL;
     pixel_checker_t src_checker, mask_checker, dest_checker;
     color_t source_color, mask_color, dest_color, reference_color;
     pixman_bool_t have_mask = (combination->mask_format != PIXMAN_null);

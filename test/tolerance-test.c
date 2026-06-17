@@ -199,6 +199,7 @@ verify (int test_no,
 	    color_t        src_color, mask_color, orig_dest_color, result;
 	    const uint8_t *dest_pixel, *orig_dest_pixel, *src_pixel,
 		*mask_pixel;
+	    dest_pixel = orig_dest_pixel = src_pixel = mask_pixel = NULL;
 
 	    access (dest, i, j, &dest_pixel);
 
