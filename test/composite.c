@@ -80,6 +80,8 @@ static const pixman_format_code_t formats[] =
     PIXMAN_rgba_float,
     /* 96bpp formats */
     PIXMAN_rgb_float,
+    /* 64bpp formats */
+    PIXMAN_rgba_float16,
 
     /* 32 bpp formats */
     PIXMAN_a8r8g8b8,
